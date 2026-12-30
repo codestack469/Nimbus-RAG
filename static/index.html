@@ -1,0 +1,402 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Nimbus RAG · Google Drive Assistant</title>
+  <style>
+    :root {
+      --bg: #f1f5f9;
+      --surface: #ffffff;
+      --surface-2: #f8fafc;
+      --border: #e2e8f0;
+      --text: #0f172a;
+      --muted: #64748b;
+      --accent: #2563eb;
+      --accent-hover: #1d4ed8;
+      --accent-soft: #eff6ff;
+      --ok-bg: #ecfdf5;
+      --ok-fg: #047857;
+      --warn-bg: #fffbeb;
+      --warn-fg: #b45309;
+      --err-bg: #fef2f2;
+      --err-fg: #b91c1c;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      padding: 1.25rem;
+    }
+    .shell {
+      max-width: 1120px;
+      margin: 0 auto;
+      display: grid;
+      grid-template-columns: 340px 1fr;
+      gap: 1rem;
+      min-height: calc(100vh - 2.5rem);
+    }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+    .card-hd {
+      padding: 0.9rem 1rem;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 0.5rem;
+    }
+    .card-hd h2 { margin: 0; font-size: 0.95rem; }
+    .badge {
+      font-size: 0.72rem;
+      font-weight: 600;
+      padding: 0.22rem 0.55rem;
+      border-radius: 999px;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      color: var(--muted);
+    }
+    .badge.ok { background: var(--ok-bg); color: var(--ok-fg); border-color: #a7f3d0; }
+    .badge.err { background: var(--err-bg); color: var(--err-fg); border-color: #fecaca; }
+    .sidebar-body {
+      padding: 0.9rem 1rem;
+      display: flex;
+      flex-direction: column;
+      gap: 0.75rem;
+      overflow-y: auto;
+      flex: 1;
+    }
+    label { display: block; font-size: 0.78rem; font-weight: 600; color: var(--muted); margin-bottom: 0.25rem; }
+    input[type="text"], select {
+      width: 100%;
+      padding: 0.5rem 0.65rem;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      font-size: 0.85rem;
+      background: var(--surface-2);
+      color: var(--text);
+    }
+    .chk-row {
+      display: flex;
+      align-items: center;
+      gap: 0.45rem;
+      font-size: 0.8rem;
+      color: var(--text);
+    }
+    .btn {
+      border: none;
+      border-radius: 9px;
+      padding: 0.55rem 0.9rem;
+      font-size: 0.85rem;
+      font-weight: 600;
+      cursor: pointer;
+      background: var(--accent);
+      color: #fff;
+    }
+    .btn:hover:not(:disabled) { background: var(--accent-hover); }
+    .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+    .btn-sec {
+      background: var(--surface-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+    }
+    .sync-box {
+      font-size: 0.8rem;
+      padding: 0.65rem;
+      border-radius: 9px;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      display: none;
+      white-space: pre-wrap;
+    }
+    .sync-box.show { display: block; }
+    .doc-list { display: flex; flex-direction: column; gap: 0.4rem; }
+    .doc-item {
+      padding: 0.48rem 0.6rem;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      font-size: 0.78rem;
+      background: var(--surface-2);
+    }
+    .doc-top { display: flex; justify-content: space-between; gap: 0.4rem; font-weight: 600; }
+    .doc-sub { color: var(--muted); font-size: 0.72rem; margin-top: 0.15rem; }
+    .st-indexed { color: var(--ok-fg); }
+    .st-skipped { color: var(--warn-fg); }
+    .st-failed { color: var(--err-fg); }
+    .chat-filters {
+      padding: 0.65rem 1rem;
+      border-bottom: 1px solid var(--border);
+      background: var(--surface-2);
+      display: flex;
+      gap: 0.6rem;
+      flex-wrap: wrap;
+      align-items: center;
+      font-size: 0.8rem;
+    }
+    .chat-filters input[type="text"], .chat-filters select {
+      width: auto;
+      min-width: 140px;
+      padding: 0.35rem 0.5rem;
+      font-size: 0.8rem;
+      background: #fff;
+    }
+    #log {
+      flex: 1;
+      overflow-y: auto;
+      padding: 1rem;
+      display: flex;
+      flex-direction: column;
+      gap: 0.85rem;
+      min-height: 360px;
+      max-height: 64vh;
+    }
+    .chips { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+    .chip {
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      border-radius: 999px;
+      padding: 0.32rem 0.7rem;
+      font-size: 0.76rem;
+      cursor: pointer;
+    }
+    .chip:hover { border-color: var(--accent); color: var(--accent); }
+    .msg { max-width: 86%; padding: 0.75rem 0.95rem; border-radius: 12px; font-size: 0.9rem; line-height: 1.5; }
+    .msg.u { align-self: flex-end; background: var(--accent); color: #fff; }
+    .msg.a { align-self: flex-start; background: var(--surface-2); border: 1px solid var(--border); }
+    .ans { white-space: pre-wrap; }
+    .meta-row {
+      margin-top: 0.55rem;
+      padding-top: 0.45rem;
+      border-top: 1px solid var(--border);
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.35rem;
+      align-items: center;
+      font-size: 0.74rem;
+      color: var(--muted);
+    }
+    .src-pill {
+      background: #fff;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 0.12rem 0.42rem;
+      font-weight: 600;
+      color: #334155;
+    }
+    .composer {
+      padding: 0.85rem 1rem;
+      border-top: 1px solid var(--border);
+      display: flex;
+      gap: 0.55rem;
+    }
+    .composer input {
+      flex: 1;
+      padding: 0.62rem 0.85rem;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      font-size: 0.9rem;
+    }
+    @media (max-width: 860px) { .shell { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+  <div class="shell">
+    <aside class="card">
+      <div class="card-hd">
+        <h2>Google Drive Sync</h2>
+        <span id="health-badge" class="badge">Checking...</span>
+      </div>
+      <div class="sidebar-body">
+        <div>
+          <label for="folder-name">Drive Folder Name, ID, or URL</label>
+          <input id="folder-name" type="text" value="Nimbus_RAG_Test" placeholder="Nimbus_RAG_Test or https://drive.google.com/drive/folders/...">
+        </div>
+        <label class="chk-row"><input id="force-sync" type="checkbox"> Force full re-index</label>
+        <label class="chk-row"><input id="async-sync" type="checkbox"> Async background job (202)</label>
+        <div style="display:flex;gap:0.5rem;">
+          <button id="sync-btn" class="btn" style="flex:1;" type="button">Sync Google Drive</button>
+          <button id="refresh-docs" class="btn btn-sec" type="button">Refresh</button>
+        </div>
+        <div id="sync-box" class="sync-box"></div>
+        <div>
+          <label>Tracked Documents (<span id="doc-count">0</span>)</label>
+          <div id="doc-list" class="doc-list"></div>
+        </div>
+      </div>
+    </aside>
+
+    <section class="card">
+      <div class="card-hd">
+        <h2>Ask Company Knowledge (OpenSearch Hybrid RAG)</h2>
+        <button id="clear-cache" class="btn btn-sec" style="padding:0.3rem 0.6rem;font-size:0.75rem;" type="button">Clear Cache</button>
+      </div>
+      <div class="chat-filters">
+        <span>Filters:</span>
+        <input id="f-folder" type="text" placeholder="Folder (e.g. Policies)">
+        <input id="f-exclude" type="text" placeholder="Exclude (e.g. Restricted)">
+        <label class="chk-row"><input id="f-archived" type="checkbox"> Include Archive</label>
+        <label class="chk-row"><input id="f-nocache" type="checkbox"> Bypass Cache</label>
+      </div>
+      <div id="log">
+        <div class="chips" id="chips">
+          <button class="chip" type="button">What is our refund policy?</button>
+          <button class="chip" type="button">What are our company policies on compliance?</button>
+          <button class="chip" type="button">How many earned leaves does an intern get?</button>
+          <button class="chip" type="button">What is the hotel limit for grade G7 in a Tier 2 city?</button>
+          <button class="chip" type="button">What should I do if I lose my laptop?</button>
+          <button class="chip" type="button">What is the annual learning budget?</button>
+          <button class="chip" type="button">What are the payment terms with Kaveri Logistics?</button>
+          <button class="chip" type="button">When are supplier deliveries?</button>
+          <button class="chip" type="button">What is the CEO's salary?</button>
+          <button class="chip" type="button">What is our stock option policy?</button>
+        </div>
+      </div>
+      <div class="composer">
+        <input id="q" type="text" placeholder="Ask a question about your synced Google Drive documents...">
+        <button id="ask-btn" class="btn" type="button">Ask</button>
+      </div>
+    </section>
+  </div>
+
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({
+  '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'
+}[c]));
+
+async function checkHealth() {
+  try {
+    const r = await fetch('/health');
+    const j = await r.json();
+    const b = $('health-badge');
+    if (j.opensearch && j.opensearch.reachable) {
+      b.textContent = `OpenSearch ${j.opensearch.status}`;
+      b.className = 'badge ok';
+    } else {
+      b.textContent = 'OpenSearch offline';
+      b.className = 'badge err';
+    }
+  } catch {
+    $('health-badge').textContent = 'API error';
+    $('health-badge').className = 'badge err';
+  }
+}
+
+async function loadDocuments() {
+  const r = await fetch('/documents');
+  if (!r.ok) return;
+  const docs = await r.json();
+  $('doc-count').textContent = docs.length;
+  $('doc-list').innerHTML = docs.map(d => `
+    <div class="doc-item">
+      <div class="doc-top">
+        <span>${esc(d.file_name)}</span>
+        <span class="st-${esc(d.status)}">${esc(d.status)} (${esc(d.chunk_count)})</span>
+      </div>
+      <div class="doc-sub">${esc(d.folder_path)} · ${esc(d.error_reason || d.mime_type)}</div>
+    </div>
+  `).join('') || '<div class="doc-sub">No synced documents yet.</div>';
+}
+
+$('sync-btn').onclick = async () => {
+  const box = $('sync-box');
+  box.className = 'sync-box show';
+  box.textContent = 'Syncing Google Drive...';
+  $('sync-btn').disabled = true;
+  try {
+    const payload = {
+      folder_name: $('folder-name').value.trim() || null,
+      force_full_sync: $('force-sync').checked,
+      async_mode: $('async-sync').checked
+    };
+    const r = await fetch('/sync-drive', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify(payload)
+    });
+    let j = await r.json();
+    if (!r.ok) throw new Error(j.detail || r.status);
+    if (r.status === 202 && j.job_id) {
+      box.textContent = `Job ${j.job_id} queued...`;
+      while (j.status === 'queued' || j.status === 'running') {
+        await new Promise(res => setTimeout(res, 1000));
+        const sr = await fetch(`/sync-status/${encodeURIComponent(j.job_id)}`);
+        j = await sr.json();
+      }
+      if (j.status === 'failed') throw new Error(j.error || 'Async sync failed');
+    }
+    box.textContent =
+      `Done (${j.sync_mode}) in ${j.duration_ms} ms\n` +
+      `+${j.added} added · ~${j.updated} updated · ✎${j.renamed} renamed · -${j.deleted} deleted · =${j.unchanged} unchanged · !${j.skipped} skipped · ✕${j.failed} failed\n` +
+      `Indexed chunks: ${j.total_chunks_indexed} (epoch ${j.index_epoch})`;
+    await loadDocuments();
+  } catch (e) {
+    box.textContent = 'Error: ' + e.message;
+  } finally {
+    $('sync-btn').disabled = false;
+  }
+};
+
+$('refresh-docs').onclick = () => { checkHealth(); loadDocuments(); };
+$('clear-cache').onclick = async () => { await fetch('/cache/clear', {method: 'POST'}); };
+
+function addMsg(cls, html) {
+  const d = document.createElement('div');
+  d.className = 'msg ' + cls;
+  d.innerHTML = html;
+  $('log').appendChild(d);
+  $('log').scrollTop = $('log').scrollHeight;
+  return d;
+}
+
+async function ask(textOverride = null) {
+  const q = (textOverride ?? $('q').value).trim();
+  if (!q) return;
+  if (textOverride === null) $('q').value = '';
+  addMsg('u', esc(q));
+  const box = addMsg('a', 'Searching OpenSearch & generating grounded answer...');
+
+  const filters = {};
+  const folder = $('f-folder').value.trim();
+  const exclude = $('f-exclude').value.split(',').map(s => s.trim()).filter(Boolean);
+  if (folder) filters.folder = folder;
+  if (exclude.length) filters.exclude_folders = exclude;
+  if ($('f-archived').checked) filters.include_archived = true;
+
+  try {
+    const r = await fetch('/ask', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({
+        query: q,
+        filters: Object.keys(filters).length ? filters : null,
+        use_cache: !$('f-nocache').checked
+      })
+    });
+    const j = await r.json();
+    if (!r.ok) throw new Error(j.detail || r.status);
+    const pills = (j.sources || []).map(s => `<span class="src-pill">${esc(s)}</span>`).join('');
+    const flags = `<span class="badge">${j.cached ? 'cached' : 'live'}</span> <span class="badge">${j.grounded ? 'grounded' : 'refusal'}</span>`;
+    box.innerHTML = `<div class="ans">${esc(j.answer)}</div><div class="meta-row">${flags}${pills}</div>`;
+  } catch (e) {
+    box.innerHTML = `<div style="color:#b91c1c;">Error: ${esc(e.message)}</div>`;
+  }
+}
+
+$('ask-btn').onclick = () => ask();
+$('q').onkeydown = e => { if (e.key === 'Enter') ask(); };
+document.querySelectorAll('.chip').forEach(btn => { btn.onclick = () => ask(btn.textContent); });
+
+checkHealth();
+loadDocuments();
+</script>
+</body>
+</html>

@@ -1,0 +1,10 @@
+.venv/
+__pycache__/
+*.pyc
+.env
+credentials/
+*.json
+!tests/**/*.json
+data/
+.DS_Store
+.pytest_cache/
